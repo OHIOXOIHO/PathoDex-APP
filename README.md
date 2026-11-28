@@ -48,7 +48,7 @@ export ANDROID_HOME=/path/to/android-sdk
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 gradle assembleDebug          # app/build/outputs/apk/debug/
-gradle testDebugUnitTest      # ۵۱ آزمون واحد
+gradle testDebugUnitTest      # ۵۳ آزمون واحد
 ```
 
 نسخه‌ی دیباگ با `debug.keystore` امضا می‌شود. برای رلیز، کلید را از طریق

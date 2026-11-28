@@ -74,7 +74,6 @@ import com.example.ui.components.PdIconAction
 import com.example.ui.components.PdPrimaryButton
 import com.example.ui.components.PdSecondaryButton
 import com.example.ui.components.PathodexBottomBar
-import com.example.ui.components.PathodexTopBar
 import com.example.ui.components.ProfileDialog
 import com.example.ui.screens.CompareScreen
 import com.example.ui.screens.ExplorerScreen
@@ -206,7 +205,7 @@ fun PathodexApp(viewModel: PathodexViewModel) {
     val deepLinksEnabled by viewModel.deepLinksEnabled.collectAsState()
 
     val selectedDossier by viewModel.selectedDossier.collectAsState()
-    val lightboxUrl by viewModel.lightboxUrl.collectAsState()
+    val lightboxState by viewModel.lightboxState.collectAsState()
     val authDialogVisible by viewModel.authDialogVisible.collectAsState()
     val profileDialogVisible by viewModel.profileDialogVisible.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
@@ -244,7 +243,7 @@ fun PathodexApp(viewModel: PathodexViewModel) {
     BackHandler(enabled = true) {
         when {
             showExitDialog -> showExitDialog = false
-            lightboxUrl != null -> viewModel.closeLightbox()
+            lightboxState != null -> viewModel.closeLightbox()
             selectedDossier != null -> viewModel.closeDossier()
             filterSheetVisible -> viewModel.setFilterSheetVisible(false)
             // درخت تاکسونومی یک overlay تمام‌صفحه است؛ بازگشت باید آن را ببندد،
@@ -422,7 +421,7 @@ fun PathodexApp(viewModel: PathodexViewModel) {
                     onToggleLearned = { viewModel.toggleLearned(disease) },
                     onToggleCompare = { viewModel.toggleCompare(disease.id) },
                     onNoteChange = { note -> viewModel.updatePersonalNote(disease.id, note) },
-                    onOpenLightbox = { url -> viewModel.openLightbox(url) },
+                    onOpenLightbox = { images, idx -> viewModel.openLightbox(images, idx) },
                     onOpenRelated = { related -> viewModel.openDossier(related) },
                     onSpeak = { text -> viewModel.speak(text) },
                     // چیپ‌های انتقال/میزبان: فیلتر همان مقدار و بازگشت به فهرست
@@ -434,10 +433,10 @@ fun PathodexApp(viewModel: PathodexViewModel) {
                 )
             }
 
-            // Lightbox Fullscreen Pinch-to-zoom
-            lightboxUrl?.let { url ->
+            lightboxState?.let { lb ->
                 LightboxDialog(
-                    imageUrl = url,
+                    images = lb.images,
+                    initialIndex = lb.initialIndex,
                     onDismiss = { viewModel.closeLightbox() }
                 )
             }

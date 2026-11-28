@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -39,19 +39,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Coronavirus
+import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Notes
@@ -60,6 +67,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -70,8 +78,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -84,12 +92,15 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -106,6 +117,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.Disease
+import com.example.data.model.DiseaseImage
 import com.example.data.model.HostGroup
 import com.example.data.model.TransmissionRoute
 import com.example.ui.theme.AmberBookmark
@@ -133,7 +145,7 @@ fun DossierSheet(
     onToggleLearned: () -> Unit,
     onToggleCompare: () -> Unit,
     onNoteChange: (String) -> Unit,
-    onOpenLightbox: (String) -> Unit,
+    onOpenLightbox: (List<DiseaseImage>, Int) -> Unit,
     onOpenRelated: (Disease) -> Unit,
     onSpeak: (String) -> Unit,
     onChipClick: (kind: String, slug: String) -> Unit = { _, _ -> }
@@ -164,8 +176,8 @@ fun DossierSheet(
         coroutineScope.launch { requester.bringIntoView() }
     }
 
-    // Smooth Touch-Swipeable HorizontalPager with touch buttons and thumbnail selector
     val pagerState = rememberPagerState(pageCount = { if (images.isNotEmpty()) images.size else 1 })
+    var selectedRankIdx by remember(disease.id) { mutableIntStateOf(5) }
 
     // Find related pathogens — همان منطق تاکسونومی سامانه‌ی وب
     val related = remember(disease.id, allDiseases) {
@@ -301,14 +313,17 @@ fun DossierSheet(
             ) {
             Spacer(modifier = Modifier.height(PdSpacing.md))
 
-            // 2. Touch-Swipeable Gallery Hero with Touch Prev/Next Arrows and Thumbnail Strip
+            // گالری تصاویر پرونده با ارتفاع ثابت و نمایش کامل (Fit) همراه با پس‌زمینه‌ی محو
             if (images.isNotEmpty()) {
+                val activeIdx = pagerState.currentPage.coerceIn(0, images.lastIndex)
+                val activeImg = images[activeIdx]
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(230.dp)
+                        .height(235.dp)
                         .clip(PdShapes.lg)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(Color(0xFF0B1120))
                 ) {
                     HorizontalPager(
                         state = pagerState,
@@ -317,44 +332,112 @@ fun DossierSheet(
                             .testTag("dossier_photo_pager")
                     ) { page ->
                         val img = images[page]
-                        AsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(img.resolvedUrl)
-                                .crossfade(true)
-                                .build(),
-                            contentDescription = disease.name_fa,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clickable { onOpenLightbox(img.resolvedUrl) }
-                        )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(img.resolvedUrl)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .alpha(0.32f)
+                                    .blur(22.dp)
+                            )
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(img.resolvedUrl)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = img.caption ?: disease.name_fa,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable { onOpenLightbox(images, page) }
+                            )
+                        }
                     }
 
-                    // Bottom Vignette
+                    // نوار گرادیانت ظریف پایین جهت خوانایی شمارنده
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .align(Alignment.BottomCenter)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f))
                                 )
                             )
                     )
 
-                    // Touch Prev Arrow (<)
-                    if (pagerState.currentPage > 0) {
+                    // برچسب نوع تصویر (TopStart در راست‌به‌چپ = بالا راست)
+                    Surface(
+                        shape = PdShapes.sm,
+                        color = Color.Black.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(PdSpacing.compact)
+                    ) {
+                        Text(
+                            text = activeImg.typeLabelFa,
+                            fontSize = PdType.sp10_5,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = PdSpacing.sm, vertical = PdSpacing.xs)
+                        )
+                    }
+
+                    // نشانگر منبع علمی روی تصویر (TopEnd در راست‌به‌چپ = بالا چپ)
+                    if (activeImg.hasValidSourceUrl) {
+                        Surface(
+                            shape = PdShapes.sm,
+                            color = Color(0xFF0F172A).copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(PdSpacing.compact)
+                                .clip(PdShapes.sm)
+                                .clickable {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeImg.source))
+                                    context.startActivity(intent)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = PdSpacing.sm, vertical = PdSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = "منبع تصویر",
+                                    tint = Color(0xFF38BDF8),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = "منبع",
+                                    fontSize = PdType.sp10_5,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    // دکمه‌های ناوبری چپ و راست
+                    if (images.size > 1) {
                         Surface(
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.65f),
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
                                 .padding(start = PdSpacing.sm)
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .clickable {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(pagerState.currentPage - 1)
-                                    }
+                                    val prev = (activeIdx - 1 + images.size) % images.size
+                                    coroutineScope.launch { pagerState.animateScrollToPage(prev) }
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -366,22 +449,18 @@ fun DossierSheet(
                                 )
                             }
                         }
-                    }
 
-                    // Touch Next Arrow (>)
-                    if (pagerState.currentPage < images.size - 1) {
                         Surface(
                             shape = CircleShape,
                             color = Color.Black.copy(alpha = 0.65f),
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(end = PdSpacing.sm)
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .clickable {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(pagerState.currentPage + 1)
-                                    }
+                                    val next = (activeIdx + 1) % images.size
+                                    coroutineScope.launch { pagerState.animateScrollToPage(next) }
                                 }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -395,19 +474,16 @@ fun DossierSheet(
                         }
                     }
 
-                    // Fullscreen Lightbox Button (Top End)
-                    val activeImg = images.getOrNull(pagerState.currentPage)
+                    // دکمه تمام‌صفحه (پایین چپ)
                     Surface(
                         shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.6f),
+                        color = Color.Black.copy(alpha = 0.65f),
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
+                            .align(Alignment.BottomEnd)
                             .padding(PdSpacing.compact)
                             .size(34.dp)
                             .clip(CircleShape)
-                            .clickable {
-                                activeImg?.let { onOpenLightbox(it.resolvedUrl) }
-                            }
+                            .clickable { onOpenLightbox(images, activeIdx) }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -419,20 +495,17 @@ fun DossierSheet(
                         }
                     }
 
-                    // Image Counter & Type (Bottom)
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = PdSpacing.compact),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm)
-                    ) {
+                    // شمارنده‌ی تصویر
+                    if (images.size > 1) {
                         Surface(
                             shape = PdShapes.md,
-                            color = Color.Black.copy(alpha = 0.65f)
+                            color = Color.Black.copy(alpha = 0.65f),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = PdSpacing.compact)
                         ) {
                             Text(
-                                text = "عکس ${pagerState.currentPage + 1} از ${images.size}",
+                                text = "عکس ${activeIdx + 1} از ${images.size}",
                                 fontSize = PdType.sp11,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -444,7 +517,6 @@ fun DossierSheet(
 
                 Spacer(modifier = Modifier.height(PdSpacing.sm))
 
-                // Thumbnails Quick Selector Strip
                 if (images.size > 1) {
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -476,6 +548,163 @@ fun DossierSheet(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(PdSpacing.sm))
+                }
+
+                // کارت شناسنامه، زیرنویس و استناد علمی تصویر فعال
+                if (activeImg.hasMetadata) {
+                    val (capFa, capEn) = activeImg.parsedCaption
+                    Surface(
+                        shape = PdShapes.md,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(PdSpacing.md),
+                            verticalArrangement = Arrangement.spacedBy(PdSpacing.xs)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "شناسنامه و استناد علمی تصویر (${activeIdx + 1} از ${images.size})",
+                                    fontSize = PdType.sp11,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+
+                                if (!activeImg.attribution.isNullOrBlank()) {
+                                    Surface(
+                                        shape = PdShapes.xs,
+                                        color = if (activeImg.isFreeLicense) EmeraldLearned.copy(alpha = 0.14f)
+                                        else Pd.info.copy(alpha = 0.14f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = PdSpacing.tight, vertical = PdSpacing.xxs),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.VerifiedUser,
+                                                contentDescription = null,
+                                                tint = if (activeImg.isFreeLicense) EmeraldLearned else Pd.info,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = if (activeImg.isFreeLicense) "مجوز آزاد علمی" else "سورس بازبینی‌شده",
+                                                fontSize = PdType.sp9_5,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (activeImg.isFreeLicense) EmeraldLearned else Pd.info
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (capFa.isNotBlank()) {
+                                Text(
+                                    text = capFa,
+                                    fontSize = PdType.sp11_5,
+                                    lineHeight = PdType.sp17,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+
+                            if (capEn.isNotBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs)
+                                ) {
+                                    Surface(
+                                        shape = PdShapes.xs,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                                    ) {
+                                        Text(
+                                            text = "EN",
+                                            fontSize = PdType.sp9_5,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                    PdLtrText(
+                                        text = capEn,
+                                        fontSize = PdType.sp10_5,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            if (!activeImg.attribution.isNullOrBlank() || activeImg.hasValidSourceUrl) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = PdSpacing.xxs),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (!activeImg.attribution.isNullOrBlank()) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CameraAlt,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = activeImg.attribution,
+                                                fontSize = PdType.sp10,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+
+                                    if (activeImg.hasValidSourceUrl) {
+                                        Spacer(Modifier.width(PdSpacing.sm))
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(PdShapes.sm)
+                                                .clickable {
+                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeImg.source))
+                                                    context.startActivity(intent)
+                                                }
+                                                .padding(horizontal = PdSpacing.xs, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs)
+                                        ) {
+                                            Text(
+                                                text = "مشاهده در منبع علمی",
+                                                fontSize = PdType.sp10,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Pd.info
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                contentDescription = null,
+                                                tint = Pd.info,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -574,108 +803,169 @@ fun DossierSheet(
                         }
                     }
 
-                    // Taxonomy family & class (Matched in size and height)
-                    if (!disease.family_fa.isNullOrBlank() || !disease.class_fa.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(PdSpacing.sm))
+                    // زنجیره رده‌بندی زیستی ۶ مرحله‌ای (شاخه، رده، راسته، خانواده، سرده، گونه)
+                    val rankItems = listOf(
+                        Triple("۱. شاخه (Phylum)", disease.phylum_fa ?: "—", disease.phylum_en),
+                        Triple("۲. رده (Class)", disease.class_fa ?: "—", disease.class_en),
+                        Triple("۳. راسته (Order)", disease.order_fa ?: "—", disease.order_en),
+                        Triple("۴. خانواده (Family)", disease.family_fa ?: "—", disease.family_en),
+                        Triple("۵. سرده (Genus)", disease.genus_fa ?: "—", disease.genus_en),
+                        Triple("۶. گونه و عامل", disease.agent_fa, disease.agent_en)
+                    )
+                    val rankDetails = listOf(
+                        disease.phylum_desc?.takeIf { it.isNotBlank() }
+                            ?: "شاخه زیستی کلان در درخت فیلوژنتیک که تبار تکاملی مشترک و ساختار بنیادین میکروبیولوژیک این پاتوژن را در بر می‌گیرد.",
+                        disease.class_desc?.takeIf { it.isNotBlank() }
+                            ?: "رده‌ی ساختاری در شاخه‌ی مربوطه که خصوصیات بنیادین آناتومیک، متابولیک و فیزیولوژیک میکروارگانیسم‌ها را مشخص می‌سازد.",
+                        disease.order_desc?.takeIf { it.isNotBlank() }
+                            ?: "راسته‌ی بیولوژیک که خانواده‌های خویشاوند را بر اساس الگوهای بیوشیمیایی و سازمان‌بندی ژنتیکی مشترک گروه‌بندی می‌کند.",
+                        disease.family_desc?.takeIf { it.isNotBlank() }
+                            ?: "تیره و خانواده‌ی بیولوژیک ارگانیسم که شامل سرده‌های هم‌پیمان با خصوصیات ساختاری، آنتی‌ژنی و ژنتیکی نزدیک است.",
+                        disease.genus_desc?.takeIf { it.isNotBlank() }
+                            ?: "جنس یا سرده‌ی میکروبی که قرابت تکاملی نزدیک، مورفولوژی اختصاصی و رفتارهای زیستی همگون اعضا را تعیین می‌کند.",
+                        disease.species_desc?.takeIf { it.isNotBlank() }
+                            ?: "ارگانیسم و گونه‌ی دقیق عامل عفونت بالینی که در این پرونده‌ی تخصصی پاتودکس، تظاهرات بیماری و ویژگی‌های درمانی آن بررسی شده است."
+                    )
+                    val rankIcons = listOf(
+                        Icons.Default.DeviceHub,
+                        Icons.Default.Layers,
+                        Icons.AutoMirrored.Filled.FormatListBulleted,
+                        Icons.Default.AccountTree,
+                        Icons.Default.Biotech,
+                        Icons.Default.Coronavirus
+                    )
+
+                    Spacer(modifier = Modifier.height(PdSpacing.sm))
+
+                    rankItems.chunked(2).forEachIndexed { rowIdx, pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm)
                         ) {
-                            Surface(
-                                shape = PdShapes.md,
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 64.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(PdSpacing.compact)) {
-                                    Text(text = "خانواده (Family)", fontSize = PdType.sp10, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(
-                                        text = disease.family_fa?.takeIf { it.isNotBlank() } ?: "—",
-                                        fontSize = PdType.sp12,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (!disease.family_en.isNullOrBlank()) {
-                              PdLtrText(
-                                            text = disease.family_en,
-                                            fontSize = PdType.sp10,
-                                            fontStyle = FontStyle.Italic,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            pair.forEachIndexed { colIdx, (label, valFa, valEn) ->
+                                val idx = rowIdx * 2 + colIdx
+                                val isSelected = selectedRankIdx == idx
+                                Surface(
+                                    onClick = { selectedRankIdx = idx },
+                                    shape = PdShapes.md,
+                                    color = if (isSelected) CrimsonPrimary.copy(alpha = 0.1f)
+                                    else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) CrimsonPrimary
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 64.dp)
+                                ) {
+                                    Column(modifier = Modifier.padding(PdSpacing.compact)) {
+                                        Text(
+                                            text = label,
+                                            fontSize = PdType.sp9_5,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) CrimsonPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        Text(
+                                            text = valFa,
+                                            fontSize = PdType.sp11_5,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (!valEn.isNullOrBlank()) {
+                                            PdLtrText(
+                                                text = valEn,
+                                                fontSize = PdType.sp9_5,
+                                                fontStyle = FontStyle.Italic,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                        Spacer(modifier = Modifier.height(PdSpacing.tight))
+                    }
 
-                            Surface(
-                                shape = PdShapes.md,
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 64.dp)
+                    // پنل توضیح رتبه‌ی انتخاب‌شده + تلفظ انگلیسی
+                    val activeRank = rankItems[selectedRankIdx]
+                    val activeDesc = rankDetails[selectedRankIdx]
+                    Surface(
+                        shape = PdShapes.md,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, CrimsonPrimary.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(PdSpacing.md)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.padding(PdSpacing.compact)) {
-                                    Text(text = "رده (Class)", fontSize = PdType.sp10, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = rankIcons[selectedRankIdx],
+                                        contentDescription = null,
+                                        tint = CrimsonPrimary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
                                     Text(
-                                        text = disease.class_fa?.takeIf { it.isNotBlank() } ?: "—",
-                                        fontSize = PdType.sp12,
+                                        text = "${activeRank.first}: ${activeRank.second}",
+                                        fontSize = PdType.sp11_5,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (!disease.class_en.isNullOrBlank()) {
-                         PdLtrText(
-                                            text = disease.class_en,
-                                            fontSize = PdType.sp10,
-                                            fontStyle = FontStyle.Italic,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                }
+                                if (!activeRank.third.isNullOrBlank()) {
+                                    FilledTonalIconButton(
+                                        onClick = { onSpeak(activeRank.third!!) },
+                                        shape = CircleShape,
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                            contentDescription = "تلفظ رتبه",
+                                            tint = CrimsonPrimary,
+                                            modifier = Modifier.size(14.dp)
                                         )
                                     }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(PdSpacing.xs))
+                            Text(
+                                text = activeDesc,
+                                fontSize = PdType.sp11,
+                                lineHeight = PdType.sp17,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
             }
 
-            // 3b. Genus, Host Scope, Transmission Routes & Hosts (full dossier only)
-            if (!disease.genus_fa.isNullOrBlank() || !disease.host_scope.isNullOrBlank() ||
+            // 3b. Host Scope, Transmission Routes & Hosts
+            if (!disease.host_scope.isNullOrBlank() ||
                 disease.transmission.isNotEmpty() || disease.hosts.isNotEmpty()
             ) {
+                Spacer(modifier = Modifier.height(PdSpacing.sm))
                 Card(
                     shape = PdShapes.lg,
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(PdSpacing.cozy)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm)
-                        ) {
-                            if (!disease.genus_fa.isNullOrBlank()) {
-                                InfoCell(
-                                    title = "سرده (Genus)",
-                                    valueFa = disease.genus_fa,
-                                    valueEn = disease.genus_en,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (!disease.host_scope.isNullOrBlank()) {
-                                InfoCell(
-                                    title = "محدوده میزبان",
-                                    valueFa = disease.hostScopeLabel,
-                                    valueEn = disease.host_scope,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
 
                         // مسیرهای انتقال — چیپ‌های جمع‌شونده با آیکون و رنگ همان‌های وب
                         if (disease.transmission.isNotEmpty()) {
@@ -758,7 +1048,7 @@ fun DossierSheet(
 
             Spacer(modifier = Modifier.height(PdSpacing.cozy))
 
-            // 4. Genuine Material 3 Action Buttons (No text splitting/wrapping!)
+            // دکمه‌های تعامل و اشتراک‌گذاری
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm)
@@ -1058,21 +1348,47 @@ fun DossierSheet(
                                 .bringIntoViewRequester(sectionRequester)
                         ) {
                             Column(modifier = Modifier.padding(PdSpacing.cozy)) {
-                                Text(
-                                    text = section.name_fa?.takeIf { it.isNotBlank() }
-                                        ?: section.name_en?.takeIf { it.isNotBlank() }
-                                        ?: section.key,
-                                    fontSize = PdType.sp13,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CrimsonPrimary
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs)
+                                ) {
+                                    Icon(
+                                        imageVector = sectionIcon(section.key),
+                                        contentDescription = null,
+                                        tint = CrimsonPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = section.name_fa?.takeIf { it.isNotBlank() }
+                                            ?: section.name_en?.takeIf { it.isNotBlank() }
+                                            ?: section.key,
+                                        fontSize = PdType.sp13,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CrimsonPrimary
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(PdSpacing.tight))
-                                Text(
-                                    text = section.body ?: "",
-                                    fontSize = fontScale.sp,
-                                    lineHeight = (fontScale * 1.55f).sp,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
+                                if (section.key == "references") {
+                                    val lines = (section.body ?: "").split('\n')
+                                        .map { it.trim().replace(Regex("^([•\\-*]|\\d+[.\\-)])\\s*"), "") }
+                                        .filter { it.isNotBlank() }
+                                    Column(verticalArrangement = Arrangement.spacedBy(PdSpacing.xs)) {
+                                        lines.forEachIndexed { idx, refLine ->
+                                            PdLtrText(
+                                                text = "[${idx + 1}] $refLine",
+                                                fontSize = (fontScale - 2f).coerceAtLeast(11f).sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = section.body ?: "",
+                                        fontSize = fontScale.sp,
+                                        lineHeight = (fontScale * 1.55f).sp,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
@@ -1332,43 +1648,6 @@ fun DossierSheet(
     }
 }
 
-/** خانه‌ی کوچک برچسب‌دار برای سرده و محدوده‌ی میزبان. */
-@Composable
-private fun InfoCell(
-    title: String,
-    valueFa: String,
-    valueEn: String?,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = PdShapes.md,
-        color = MaterialTheme.colorScheme.surface,
-        modifier = modifier.heightIn(min = 64.dp)
-    ) {
-        Column(modifier = Modifier.padding(PdSpacing.compact)) {
-            Text(text = title, fontSize = PdType.sp10, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                text = valueFa,
-                fontSize = PdType.sp12,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!valueEn.isNullOrBlank()) {
-                PdLtrText(
-                    text = valueEn,
-                    fontSize = PdType.sp10,
-                    fontStyle = FontStyle.Italic,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
 /**
  * چیپ مسیر انتقال — هم‌شکل با چیپ‌های سامانه‌ی وب:
  * آیکون fa-* همان مسیر + نام فارسی + برچسب سطح، با رنگ سطح آن مسیر.
@@ -1528,6 +1807,7 @@ private fun HostScopeChip(scope: String) {
 
 /** آیکون هر بخش بالینی — هم‌نمای آیکون‌های fa-* که سامانه‌ی وب استفاده می‌کند. */
 private fun sectionIcon(key: String): ImageVector = when (key) {
+    "morphology" -> Icons.Default.Biotech
     "epidemiology" -> Icons.Default.Public
     "signs" -> Icons.Default.MonitorHeart
     "pathogenesis" -> Icons.Default.Coronavirus
@@ -1535,5 +1815,6 @@ private fun sectionIcon(key: String): ImageVector = when (key) {
     "treatment" -> Icons.Default.Medication
     "prevention" -> Icons.Default.HealthAndSafety
     "prognosis" -> Icons.Default.WarningAmber
+    "references" -> Icons.AutoMirrored.Filled.MenuBook
     else -> Icons.Default.Notes
 }

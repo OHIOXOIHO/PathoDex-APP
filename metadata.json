@@ -1,6 +1,0 @@
-{
-  "name": "PathoDex",
-  "description": "سامانه تخصصی و مرجع هوشمند عوامل بیماری‌زا، فلش‌کارت و خودآزمایی بالینی (PathoDex)",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

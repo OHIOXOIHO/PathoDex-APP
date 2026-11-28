@@ -377,7 +377,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(PdSpacing.xxs))
                     Text(
-                        text = "مرور دسته، رده و خانواده پاتوژن‌ها به‌صورت درخت‌واره و تاشو",
+                        text = "مرور ساختار ۶ سطحی پاتوژن‌ها (دسته، شاخه، رده، راسته، خانواده و سرده)",
                         fontSize = PdType.sp11,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

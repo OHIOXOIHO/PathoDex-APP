@@ -3,10 +3,11 @@ package com.example.ui.screens
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.Biotech
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DeviceHub
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -41,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,9 +69,11 @@ import com.example.data.model.Disease
 import com.example.data.model.TaxCategoryNode
 import com.example.data.model.TaxEntry
 import com.example.data.model.buildTaxonomyTree
+import com.example.data.model.expandToDepth
 import com.example.data.model.flatten
 import com.example.data.model.normalizeTaxonomyKey
 import com.example.ui.components.PdEmptyState
+import com.example.ui.components.PdFilterChip
 import com.example.ui.components.PdLtrText
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.Pd
@@ -76,15 +84,7 @@ import com.example.ui.theme.PdSpacing
 import com.example.ui.theme.PdType
 
 /**
- * کاوشگر پوای تاکسونومی.
- *
- * ساختار دقیقاً مثل صفحه‌ی تاکسونومی سامانه‌ی وب: دسته › رده › خانواده › پاتوژن،
- * با شمارش تعداد در هر سطح، باز/بسته‌شدن شاخه‌ها و جستجو.
- *
- * درخت از روی داده‌ی واقعی ساخته می‌شود ([buildTaxonomyTree]) و هیچ فهرست ثابتی
- * ندارد. ردیف‌ها در یک LazyColumn صاف شده‌اند تا فقط گره‌های باز ترسیم شوند و
- * پیمایش با صدها پاتوژن نرم بماند. منطق گروه‌بندی، مرتب‌سازی و جستجو بدون
- * وابستگی به Compose است و در آزمون واحد پوشش داده شده است.
+ * کاوشگر ۶ سطحی درخت تاکسونومی (دسته › شاخه › رده › راسته › خانواده › سرده › گونه).
  */
 @Composable
 fun TaxonomyScreen(
@@ -94,27 +94,16 @@ fun TaxonomyScreen(
 ) {
     var query by remember { mutableStateOf("") }
     val normalizedQuery = remember(query) { normalizeTaxonomyKey(query) }
+    var openDepth by remember { mutableIntStateOf(1) }
 
-    // ساختار درخت: دسته > رده > خانواده > پاتوژن‌ها
     val tree = remember(allDiseases, normalizedQuery) {
         buildTaxonomyTree(allDiseases, normalizedQuery)
     }
 
-    // باز/بسته‌بودن شاخه‌ها. با هر بار تغییر درخت (یعنی تغییر جستجو) وضعیت باز باز
-    // می‌شود تا نتیجه‌ها دیده شوند؛ بدون جستجو فقط دسته‌ها باز‌اند، مثل وب.
     val expanded = remember(tree, normalizedQuery) {
         mutableStateMapOf<String, Boolean>().apply {
-            if (normalizedQuery.isBlank()) {
-                tree.forEach { put(it.key, true) }
-            } else {
-                tree.forEach { cat ->
-                    put(cat.key, true)
-                    cat.classes.forEach { cls ->
-                        put(cls.key, true)
-                        cls.families.forEach { fam -> put(fam.key, true) }
-                    }
-                }
-            }
+            val targetDepth = if (normalizedQuery.isBlank()) openDepth else 6
+            putAll(expandToDepth(tree, targetDepth))
         }
     }
 
@@ -129,27 +118,13 @@ fun TaxonomyScreen(
             query = query,
             onQueryChange = { query = it },
             tree = tree,
-            onExpandAll = {
-                tree.forEach { cat ->
-                    expanded[cat.key] = true
-                    cat.classes.forEach { cls ->
-                        expanded[cls.key] = true
-                        cls.families.forEach { fam -> expanded[fam.key] = true }
-                    }
-                }
-            },
-            onCollapseAll = {
-                tree.forEach { cat ->
-                    expanded[cat.key] = false
-                    cat.classes.forEach { cls ->
-                        expanded[cls.key] = false
-                        cls.families.forEach { fam -> expanded[fam.key] = false }
-                    }
-                }
+            openDepth = openDepth,
+            onSelectDepth = { depth ->
+                openDepth = depth
+                expanded.putAll(expandToDepth(tree, depth))
             }
         )
 
-        // ── درخت ───────────────────────────────────────────────────────────
         if (rows.isEmpty()) {
             PdEmptyState(
                 icon = Icons.Default.SearchOff,
@@ -163,8 +138,8 @@ fun TaxonomyScreen(
                     .weight(1f)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(
-                    start = PdSpacing.lg,
-                    end = PdSpacing.lg,
+                    start = PdSpacing.md,
+                    end = PdSpacing.md,
                     bottom = PdSpacing.lg
                 )
             ) {
@@ -176,6 +151,21 @@ fun TaxonomyScreen(
                             onToggle = {
                                 expanded[row.nodeKey] = !(expanded[row.nodeKey] ?: false)
                             }
+                        )
+
+                        is TaxEntry.Phylum -> TreeNodeRow(
+                            depth = row.depth,
+                            title = row.node.titleFa,
+                            subtitle = row.node.titleEn,
+                            count = row.node.diseases.size,
+                            isExpanded = expanded[row.nodeKey] == true,
+                            onToggle = {
+                                expanded[row.nodeKey] = !(expanded[row.nodeKey] ?: false)
+                            },
+                            tag = "tax_phylum_${row.node.key}",
+                            prefix = "شاخه: ",
+                            icon = Icons.Default.DeviceHub,
+                            accent = Pd.palette.warning
                         )
 
                         is TaxEntry.Class -> TreeNodeRow(
@@ -190,7 +180,22 @@ fun TaxonomyScreen(
                             tag = "tax_class_${row.node.key}",
                             prefix = "رده: ",
                             icon = Icons.Default.Layers,
-                            accent = Pd.palette.warning
+                            accent = MaterialTheme.colorScheme.primary
+                        )
+
+                        is TaxEntry.Order -> TreeNodeRow(
+                            depth = row.depth,
+                            title = row.node.titleFa,
+                            subtitle = row.node.titleEn,
+                            count = row.node.diseases.size,
+                            isExpanded = expanded[row.nodeKey] == true,
+                            onToggle = {
+                                expanded[row.nodeKey] = !(expanded[row.nodeKey] ?: false)
+                            },
+                            tag = "tax_order_${row.node.key}",
+                            prefix = "راسته: ",
+                            icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                            accent = Pd.palette.success
                         )
 
                         is TaxEntry.Family -> TreeNodeRow(
@@ -205,11 +210,27 @@ fun TaxonomyScreen(
                             tag = "tax_family_${row.node.key}",
                             prefix = "خانواده: ",
                             icon = Icons.Default.AccountTree,
-                            accent = Pd.palette.success
+                            accent = Pd.palette.info
+                        )
+
+                        is TaxEntry.Genus -> TreeNodeRow(
+                            depth = row.depth,
+                            title = row.node.titleFa,
+                            subtitle = row.node.titleEn,
+                            count = row.node.diseases.size,
+                            isExpanded = expanded[row.nodeKey] == true,
+                            onToggle = {
+                                expanded[row.nodeKey] = !(expanded[row.nodeKey] ?: false)
+                            },
+                            tag = "tax_genus_${row.node.key}",
+                            prefix = "سرده: ",
+                            icon = Icons.Default.Biotech,
+                            accent = CrimsonPrimary
                         )
 
                         is TaxEntry.Pathogen -> PathogenNodeRow(
                             disease = row.disease,
+                            depth = row.depth,
                             onClick = { onOpenDossier(row.disease) }
                         )
                     }
@@ -219,22 +240,31 @@ fun TaxonomyScreen(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// هدر: عنوان، جستجو و خلاصه‌ی شمارش‌ها
-// ─────────────────────────────────────────────────────────────────────────────
-
 @Composable
 private fun TaxonomyHeader(
     query: String,
     onQueryChange: (String) -> Unit,
     tree: List<TaxCategoryNode>,
-    onExpandAll: () -> Unit,
-    onCollapseAll: () -> Unit
+    openDepth: Int,
+    onSelectDepth: (Int) -> Unit
 ) {
     val totalCategories = tree.size
-    val totalClasses = tree.sumOf { it.classes.size }
-    val totalFamilies = tree.sumOf { c -> c.classes.sumOf { it.families.size } }
+    val totalPhyla = tree.sumOf { it.phyla.size }
+    val totalClasses = tree.sumOf { c -> c.phyla.sumOf { it.classes.size } }
+    val totalOrders = tree.sumOf { c -> c.phyla.sumOf { p -> p.classes.sumOf { it.orders.size } } }
+    val totalFamilies = tree.sumOf { c -> c.phyla.sumOf { p -> p.classes.sumOf { cl -> cl.orders.sumOf { it.families.size } } } }
+    val totalGenera = tree.sumOf { c -> c.phyla.sumOf { p -> p.classes.sumOf { cl -> cl.orders.sumOf { o -> o.families.sumOf { it.genera.size } } } } }
     val totalPathogens = tree.sumOf { it.diseases.size }
+
+    val depthOptions = listOf(
+        0 to "بستن همه",
+        1 to "دسته",
+        2 to "شاخه",
+        3 to "رده",
+        4 to "راسته",
+        5 to "خانواده",
+        6 to "همه (گونه)"
+    )
 
     Column(modifier = Modifier.padding(horizontal = PdSpacing.lg)) {
         Spacer(modifier = Modifier.height(PdSpacing.sm))
@@ -265,13 +295,14 @@ private fun TaxonomyHeader(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "دسته › رده › خانواده › پاتوژن",
-                    fontSize = PdType.sp11,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "دسته › شاخه › رده › راسته › خانواده › سرده › گونه",
+                    fontSize = PdType.sp10_5,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            // باز کردن/بستن همه‌ی شاخه‌ها — مثل درخت‌نمای سیستم‌عامل
-            IconButton(onClick = onCollapseAll) {
+            IconButton(onClick = { onSelectDepth(0) }) {
                 Icon(
                     imageVector = Icons.Default.UnfoldLess,
                     contentDescription = "بستن همه",
@@ -279,7 +310,7 @@ private fun TaxonomyHeader(
                     modifier = Modifier.size(PdSize.iconSm)
                 )
             }
-            IconButton(onClick = onExpandAll) {
+            IconButton(onClick = { onSelectDepth(6) }) {
                 Icon(
                     imageVector = Icons.Default.UnfoldMore,
                     contentDescription = "باز کردن همه",
@@ -289,14 +320,14 @@ private fun TaxonomyHeader(
             }
         }
 
-        Spacer(modifier = Modifier.height(PdSpacing.md))
+        Spacer(modifier = Modifier.height(PdSpacing.sm))
 
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
             placeholder = {
                 Text(
-                    text = "جستجو در دسته، رده، خانواده، سرده یا نام پاتوژن...",
+                    text = "جستجو در شاخه، رده، راسته، خانواده، سرده یا پاتوژن...",
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -338,37 +369,48 @@ private fun TaxonomyHeader(
 
         Spacer(modifier = Modifier.height(PdSpacing.sm))
 
-        // خلاصه‌ی یک‌خطی به‌جای سه کارت آماری — فضای کمتری می‌گیرد و یک‌جا خوانده می‌شود
         Text(
-            text = "$totalPathogens پاتوژن · $totalCategories دسته · $totalClasses رده · $totalFamilies خانواده",
-            fontSize = PdType.sp11,
+            text = "$totalPathogens پاتوژن · $totalCategories دسته · $totalPhyla شاخه · $totalClasses رده · $totalOrders راسته · $totalFamilies خانواده · $totalGenera سرده",
+            fontSize = PdType.sp10_5,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
 
-        Spacer(modifier = Modifier.height(PdSpacing.sm))
+        Spacer(modifier = Modifier.height(PdSpacing.tight))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            depthOptions.forEach { (depth, label) ->
+                PdFilterChip(
+                    selected = openDepth == depth,
+                    onClick = { onSelectDepth(depth) },
+                    label = {
+                        Text(
+                            text = label,
+                            fontSize = PdType.sp10_5,
+                            maxLines = 1
+                        )
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(PdSpacing.xs))
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// ردیف‌های درخت
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * ریل عمودی درخت.
- *
- * برای هر سطح والد یک خط عمودی کشیده می‌شود و یک اتصال افقی به نشانگر همین
- * گره می‌رسد، مثل درخت‌نمای سیستم‌عامل. در چیدمان راست‌به‌چپ ریل در سمت راست
- * قرار می‌گیرد و شاخه‌ها به سمت چپ تورفتگی می‌گیرند.
- */
 @Composable
 private fun TreeRail(depth: Int, color: Color) {
     Canvas(modifier = Modifier.width(PdSpacing.treeIndent * depth)) {
         val step = PdSpacing.treeIndent.toPx()
         val stroke = 1.dp.toPx()
 
-        // خط عمودی هر سطح والد — از لبه‌ی start (راست در راست‌به‌چپ) شمرده می‌شود
         for (i in 0 until depth) {
             val x = size.width - (i * step + step / 2f)
             drawLine(
@@ -379,7 +421,6 @@ private fun TreeRail(depth: Int, color: Color) {
             )
         }
 
-        // اتصال افقی از ریل والد به نشانگر این گره
         val y = size.height / 2f
         val xParent = size.width - ((depth - 1) * step + step / 2f)
         drawLine(
@@ -391,18 +432,9 @@ private fun TreeRail(depth: Int, color: Color) {
     }
 }
 
-/**
- * پیکان باز/بسته‌ی درخت — مثل صفحه‌ی تاکسونومی سامانه‌ی وب.
- *
- * بسته به جهت راست‌به‌چپ، پیکان به سمت چپ می‌نشیند (جهت باز شدن شاخه‌ها) و
- * وقتی شاخه باز است ۹- درجه می‌چرخد تا به سمت پایین نشانه بگیرد. در حالت باز
- * رنگ برند می‌گیرد، دقیقاً مثل `tree-chevron` در وب.
- */
 @Composable
 private fun TreeChevron(expanded: Boolean, tint: Color, modifier: Modifier = Modifier) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    // بسته به جهت: باز شده همیشه به سمت پایین؛ بسته در راست‌به‌چپ به سمت چپ
-    // و در چپ‌به‌راست به سمت راست — مثل tree-chevron در سامانه‌ی وب.
     val rotation by animateFloatAsState(
         targetValue = when {
             expanded -> 90f
@@ -417,12 +449,11 @@ private fun TreeChevron(expanded: Boolean, tint: Color, modifier: Modifier = Mod
         contentDescription = null,
         tint = tint,
         modifier = modifier
-            .size(PdSize.iconSm)
+            .size(14.dp)
             .rotate(rotation)
     )
 }
 
-/** گره‌ی دسته — ریشه‌ی درخت، با کارت مشخص تا از شاخه‌ها جدا دیده شود. */
 @Composable
 private fun CategoryNodeRow(
     node: TaxCategoryNode,
@@ -468,13 +499,6 @@ private fun CategoryNodeRow(
     }
 }
 
-/**
- * گره‌ی رده یا خانواده.
- *
- * هر سطح هم با پیشوند و هم با آیکون و رنگ خودش مشخص می‌شود — مثل وب:
- * رده با آیکون لایه‌ها و رنگ کهربایی، خانواده با آیکون درخت و رنگ سبز. بدون این
- * نشانه‌ها رده‌ها از دسته‌ها قابل‌تشخیص نیستند.
- */
 @Composable
 private fun TreeNodeRow(
     depth: Int,
@@ -488,7 +512,7 @@ private fun TreeNodeRow(
     icon: ImageVector,
     accent: Color
 ) {
-    val railColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+    val railColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
 
     Row(
         modifier = Modifier
@@ -504,9 +528,9 @@ private fun TreeNodeRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = PdSpacing.tight, horizontal = PdSpacing.sm),
+                .padding(vertical = PdSpacing.tight, horizontal = PdSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(PdSpacing.xs)
         ) {
             TreeChevron(
                 expanded = isExpanded,
@@ -516,22 +540,21 @@ private fun TreeNodeRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = accent,
-                modifier = Modifier.size(PdSize.iconSm)
+                modifier = Modifier.size(14.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = prefix + title,
-                    fontSize = PdType.sp12_5,
+                    fontSize = PdType.sp12,
                     fontWeight = FontWeight.Bold,
-                    color = if (isExpanded) accent
-                    else MaterialTheme.colorScheme.onSurface,
+                    color = if (isExpanded) accent else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
                     PdLtrText(
                         text = subtitle,
-                        fontSize = PdType.sp10,
+                        fontSize = PdType.sp9_5,
                         fontStyle = FontStyle.Italic,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -544,10 +567,13 @@ private fun TreeNodeRow(
     }
 }
 
-/** گره‌ی برگ — خود پاتوژن. */
 @Composable
-private fun PathogenNodeRow(disease: Disease, onClick: () -> Unit) {
-    val railColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+private fun PathogenNodeRow(
+    disease: Disease,
+    depth: Int,
+    onClick: () -> Unit
+) {
+    val railColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
 
     Row(
         modifier = Modifier
@@ -557,45 +583,63 @@ private fun PathogenNodeRow(disease: Disease, onClick: () -> Unit) {
             .testTag("tax_disease_${disease.id}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TreeRail(depth = 3, color = railColor)
+        TreeRail(depth = depth, color = railColor)
 
-        Row(
+        Surface(
+            shape = PdShapes.md,
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = PdSpacing.sm, horizontal = PdSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm)
+                .padding(vertical = 3.dp)
         ) {
-            // نشانگر برگ — نقطه‌ی کوچک به‌جای پیکان باز/بسته
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(PdSize.treeDot)
-                    .clip(CircleShape)
-                    .background(CrimsonPrimary.copy(alpha = 0.65f))
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = disease.name_fa,
-                    fontSize = PdType.sp12,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    .fillMaxWidth()
+                    .padding(horizontal = PdSpacing.sm, vertical = PdSpacing.tight),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(PdSize.treeDot)
+                        .clip(CircleShape)
+                        .background(CrimsonPrimary.copy(alpha = 0.75f))
                 )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = disease.name_fa,
+                        fontSize = PdType.sp11_5,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = disease.agent_fa,
+                        fontSize = PdType.sp10,
+                        color = CrimsonPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!disease.agent_en.isNullOrBlank()) {
+                        PdLtrText(
+                            text = disease.agent_en,
+                            fontSize = PdType.sp9_5,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Text(
-                    text = disease.agent_fa,
-                    fontSize = PdType.sp10_5,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "#${disease.id}",
+                    fontSize = PdType.sp9_5,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Text(
-                text = "#${disease.id}",
-                fontSize = PdType.sp10,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
@@ -609,7 +653,7 @@ private fun CountBadge(count: Int, highlighted: Boolean, accent: Color = Crimson
     ) {
         Text(
             text = count.toString(),
-            fontSize = PdType.sp10_5,
+            fontSize = PdType.sp10,
             fontWeight = FontWeight.Bold,
             color = if (highlighted) accent else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = PdSpacing.sm, vertical = PdSpacing.xxs)

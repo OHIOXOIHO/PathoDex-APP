@@ -32,11 +32,11 @@ class UserPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("blur_images", value).apply()
 
     var isCompactListMode: Boolean
-        get() = prefs.getBoolean("is_compact_list", true) // Default to compact list for excellent information density!
+        get() = prefs.getBoolean("is_compact_list", true)
         set(value) = prefs.edit().putBoolean("is_compact_list", value).apply()
 
     var themeMode: String
-        get() = prefs.getString("theme_mode", "system") ?: "system" // "system", "dark", "light"
+        get() = prefs.getString("theme_mode", "system") ?: "system"
         set(value) = prefs.edit().putString("theme_mode", value).apply()
 
     /** شناسه‌ی رنگ accent انتخاب‌شده (پیش‌فرض: «میدنایت بنفش»). */

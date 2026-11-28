@@ -100,7 +100,8 @@ fun CompareScreen(
             val scored = allDiseases.mapNotNull { d ->
                 val pool = listOfNotNull(
                     d.name_fa, d.name_en, d.agent_fa, d.agent_en, d.category,
-                    d.family_fa, d.family_en, d.class_fa, d.class_en, d.genus_fa, d.genus_en
+                    d.phylum_fa, d.phylum_en, d.class_fa, d.class_en,
+                    d.order_fa, d.order_en, d.family_fa, d.family_en, d.genus_fa, d.genus_en
                 ).joinToString(" ")
                 val result = SearchMatcher.matchPrepared(prepared, SearchMatcher.indexPool(pool))
                 if (result.match) d to result.score else null
@@ -153,7 +154,7 @@ fun CompareScreen(
 
         Spacer(modifier = Modifier.height(PdSpacing.lg))
 
-        // Spacious 2-Slot Comparison Selector with VS Badge
+        // دو جایگاه انتخاب پاتوژن برای مقایسه
         val d1 = comparedDiseases.getOrNull(0)
         val d2 = comparedDiseases.getOrNull(1)
 
@@ -414,20 +415,37 @@ fun CompareScreen(
                                         .weight(1f)
                                         .padding(PdSpacing.compact)
                                 ) {
-                                    Text(
-                                        text = "خانواده: ${d.family_fa ?: d.family_en ?: "—"}",
-                                        fontSize = PdType.sp11_5,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    if (!d.phylum_fa.isNullOrBlank() || !d.phylum_en.isNullOrBlank()) {
+                                        Text(
+                                            text = "شاخه: ${d.phylum_fa ?: d.phylum_en}",
+                                            fontSize = PdType.sp11,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                     Text(
                                         text = "رده: ${d.class_fa ?: d.class_en ?: "—"}",
                                         fontSize = PdType.sp11,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(top = PdSpacing.xxs)
                                     )
-                                    if (!d.genus_fa.isNullOrBlank()) {
+                                    if (!d.order_fa.isNullOrBlank() || !d.order_en.isNullOrBlank()) {
                                         Text(
-                                            text = "سرده: ${d.genus_fa}",
+                                            text = "راسته: ${d.order_fa ?: d.order_en}",
+                                            fontSize = PdType.sp11,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = PdSpacing.xxs)
+                                        )
+                                    }
+                                    Text(
+                                        text = "خانواده: ${d.family_fa ?: d.family_en ?: "—"}",
+                                        fontSize = PdType.sp11_5,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(top = PdSpacing.xxs)
+                                    )
+                                    if (!d.genus_fa.isNullOrBlank() || !d.genus_en.isNullOrBlank()) {
+                                        Text(
+                                            text = "سرده: ${d.genus_fa ?: d.genus_en}",
                                             fontSize = PdType.sp11,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(top = PdSpacing.xxs)

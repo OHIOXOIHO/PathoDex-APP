@@ -220,7 +220,7 @@ fun FlashcardScreen(
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (rotation <= 90f) {
-                        // FRONT FACE (Pre-composed for butter-smooth 60fps flip)
+                        // روی کارت
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -488,7 +488,7 @@ fun FlashcardScreen(
 
         Spacer(modifier = Modifier.height(PdSpacing.roomy))
 
-        // Native Navigation Control Buttons (Prev, Flip, Next)
+        // دکمه‌های ناوبری کارت (قبلی، چرخش، بعدی)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(PdSpacing.sm),

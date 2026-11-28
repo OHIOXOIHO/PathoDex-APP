@@ -1,15 +1,20 @@
 package com.example
 
 import com.example.data.model.Disease
+import com.example.data.model.DiseaseImage
 import com.example.data.model.SiteUrls
 import com.example.data.model.TaxEntry
 import com.example.data.model.buildTaxonomyTree
 import com.example.data.model.classKey
 import com.example.data.model.cleanClassName
+import com.example.data.model.expandToDepth
 import com.example.data.model.familyKey
 import com.example.data.model.flatten
+import com.example.data.model.genusKey
 import com.example.data.model.matchesQuery
 import com.example.data.model.normalizeTaxonomyKey
+import com.example.data.model.orderKey
+import com.example.data.model.phylumKey
 import com.example.util.DeepLinks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,8 +42,12 @@ class PathologyParityTest {
         genusEn: String? = null,
         family: String? = null,
         familyEn: String? = null,
+        order: String? = null,
+        orderEn: String? = null,
         klass: String? = null,
         classEn: String? = null,
+        phylum: String? = null,
+        phylumEn: String? = null,
         category: String = "باکتری‌ها",
         agentEn: String? = null,
         urlPath: String? = null,
@@ -52,10 +61,14 @@ class PathologyParityTest {
         agent_fa = "عامل $id",
         agent_en = agentEn,
         description_fa = "توضیح $id",
+        phylum_fa = phylum,
+        phylum_en = phylumEn ?: phylum,
         family_fa = family,
         family_en = familyEn,
         class_fa = klass,
         class_en = classEn ?: klass,
+        order_fa = order,
+        order_en = orderEn ?: order,
         genus_fa = genus,
         genus_en = genusEn,
         url_path = urlPath,
@@ -209,14 +222,14 @@ class PathologyParityTest {
         assertEquals("هم‌سرده", a.relatedPathogens(listOf(a, b))[0].label)
     }
 
-    // ── درخت تاکسونومی ────────────────────────────────────────────────────────
+    // ── درخت تاکسونومی ۶ سطحی ────────────────────────────────────────────────
 
     @Test
-    fun `tree groups by category then class then family`() {
+    fun `tree groups by category then phylum then class then order then family then genus`() {
         val list = listOf(
-            disease(id = 1, genus = "GA", genusEn = "GA", family = "FA", familyEn = "FA", klass = "CA", classEn = "CA"),
-            disease(id = 2, genus = "GB", genusEn = "GB", family = "FA", familyEn = "FA", klass = "CA", classEn = "CA"),
-            disease(id = 3, genus = "GC", genusEn = "GC", family = "FB", familyEn = "FB", klass = "CB", classEn = "CB")
+            disease(id = 1, genus = "GA", genusEn = "GA", family = "FA", familyEn = "FA", order = "OA", klass = "CA", classEn = "CA", phylum = "PA"),
+            disease(id = 2, genus = "GB", genusEn = "GB", family = "FA", familyEn = "FA", order = "OA", klass = "CA", classEn = "CA", phylum = "PA"),
+            disease(id = 3, genus = "GC", genusEn = "GC", family = "FB", familyEn = "FB", order = "OB", klass = "CB", classEn = "CB", phylum = "PA")
         )
 
         val tree = buildTaxonomyTree(list, "")
@@ -225,11 +238,14 @@ class PathologyParityTest {
         val cat = tree[0]
         assertEquals("باکتری‌ها", cat.title)
         assertEquals(3, cat.diseases.size)
-        assertEquals(2, cat.classes.size)
-        val classA = cat.classes.first { it.titleFa == "CA" }
-        // هر دو پاتوژن در یک خانواده‌اند
-        assertEquals(1, classA.families.size)
-        assertEquals(listOf(1, 2), classA.families.first { it.titleFa == "FA" }.diseases.map { it.id })
+        assertEquals(1, cat.phyla.size)
+        val phylum = cat.phyla[0]
+        assertEquals("PA", phylum.titleFa)
+        assertEquals(2, phylum.classes.size)
+        val classA = phylum.classes.first { it.titleFa == "CA" }
+        val orderA = classA.orders.first { it.titleFa == "OA" }
+        assertEquals(1, orderA.families.size)
+        assertEquals(listOf(1, 2), orderA.families.first { it.titleFa == "FA" }.diseases.map { it.id })
     }
 
     @Test
@@ -251,10 +267,11 @@ class PathologyParityTest {
         )
 
         val tree = buildTaxonomyTree(list, "")
+        val classes = tree[0].phyla[0].classes
 
-        assertEquals(1, tree[0].classes.size)
-        assertEquals("باسیل", tree[0].classes[0].titleFa)
-        assertEquals(2, tree[0].classes[0].diseases.size)
+        assertEquals(1, classes.size)
+        assertEquals("باسیل", classes[0].titleFa)
+        assertEquals(2, classes[0].diseases.size)
     }
 
     @Test
@@ -265,7 +282,10 @@ class PathologyParityTest {
     }
 
     @Test
-    fun `family key normalises and falls back to english`() {
+    fun `phylum, order, family and genus keys normalise and fall back`() {
+        assertEquals("general_phylum", phylumKey(null, null))
+        assertEquals("general_order", orderKey(null, null))
+        assertEquals("general_genus", genusKey(null, null))
         assertEquals(familyKey(null, "Staphylococcaceae"), familyKey(null, "staphylococcaceae"))
         assertEquals(familyKey("ف", null), familyKey("ف", null))
         assertEquals("general_family", familyKey(null, null))
@@ -353,27 +373,27 @@ class PathologyParityTest {
     @Test
     fun `flatten respects expanded state at every level`() {
         val list = listOf(
-            disease(id = 1, genus = "GA", genusEn = "GA", family = "FA", familyEn = "FA", klass = "CA", classEn = "CA"),
-            disease(id = 2, genus = "GB", genusEn = "GB", family = "FA", familyEn = "FA", klass = "CA", classEn = "CA")
+            disease(id = 1, genus = "GA", genusEn = "GA", family = "FA", familyEn = "FA", order = "OA", klass = "CA", classEn = "CA", phylum = "PA"),
+            disease(id = 2, genus = "GA", genusEn = "GA", family = "FA", familyEn = "FA", order = "OA", klass = "CA", classEn = "CA", phylum = "PA")
         )
         val tree = buildTaxonomyTree(list, "")
         val cat = tree[0]
-        val cls = cat.classes[0]
-        val fam = cls.families[0]
+        val phy = cat.phyla[0]
+        val cls = phy.classes[0]
+        val ord = cls.orders[0]
+        val fam = ord.families[0]
+        val gen = fam.genera[0]
 
-        // فقط دسته باز است: رده‌ها دیده می‌شوند تا بتوان آن‌ها را باز کرد
         val onlyCat = flatten(tree, mapOf(cat.key to true))
-        assertEquals(listOf("cat", "cls"), onlyCat.map { it.stableKey.substringBefore(':') })
-        assertEquals(2, onlyCat.size)
+        assertEquals(listOf("cat", "phy"), onlyCat.map { it.stableKey.substringBefore(':') })
 
-        // دسته و رده باز: خانواده‌ها دیده می‌شوند
-        val catAndClass = flatten(tree, mapOf(cat.key to true, cls.key to true))
-        assertEquals(listOf("cat", "cls", "fam"), catAndClass.map { it.stableKey.substringBefore(':') })
+        val toClass = flatten(tree, mapOf(cat.key to true, phy.key to true))
+        assertEquals(listOf("cat", "phy", "cls"), toClass.map { it.stableKey.substringBefore(':') })
 
-        // همه باز
-        val all = flatten(tree, mapOf(cat.key to true, cls.key to true, fam.key to true))
-        assertEquals(listOf("cat", "cls", "fam", "dis", "dis"), all.map { it.stableKey.substringBefore(':') })
-        assertEquals(5, all.size)
+        val all = flatten(tree, expandToDepth(tree, 6))
+        assertEquals(listOf("cat", "phy", "cls", "ord", "fam", "gen", "dis", "dis"), all.map { it.stableKey.substringBefore(':') })
+        assertEquals(8, all.size)
+        assertTrue(all.any { it is TaxEntry.Genus && it.node.key == gen.key })
     }
 
     @Test
@@ -390,13 +410,43 @@ class PathologyParityTest {
     @Test
     fun `flatten keeps a stable key for every row`() {
         val list = listOf(
-            disease(id = 1, genus = "GA", genusEn = "GA", family = "FA", familyEn = "FA", klass = "CA", classEn = "CA")
+            disease(id = 1, genus = "GA", genusEn = "GA", family = "FA", familyEn = "FA", klass = "CA", classEn = "CA"),
+            disease(id = 2, category = "ویروسی")
         )
         val tree = buildTaxonomyTree(list, "")
-        val all = flatten(tree, mapOf(tree[0].key to true, tree[0].classes[0].key to true, tree[0].classes[0].families[0].key to true))
+        val all = flatten(tree, expandToDepth(tree, 6))
 
         assertEquals(all.map { it.stableKey }, all.map { it.stableKey }.distinct())
         assertTrue(all.any { it is TaxEntry.Pathogen && it.stableKey == "dis:1" })
+    }
+
+    @Test
+    fun `search matches phylum and order names`() {
+        val d = disease(id = 1, phylum = "باسیل‌ها", phylumEn = "Bacillota", order = "باسیلالس", orderEn = "Bacillales")
+        assertTrue(matchesQuery(d, "bacillota"))
+        assertTrue(matchesQuery(d, "باسیلالس"))
+    }
+
+    @Test
+    fun `disease image parses bilingual captions and metadata`() {
+        val bilingual = DiseaseImage(
+            id = 1,
+            type = "symptom",
+            url = "/uploads/sample.webp",
+            source = "https://phil.cdc.gov/Details.aspx?pid=123",
+            attribution = "CDC / CC BY 4.0",
+            caption = "ضایعه پوستی مشخص | Characteristic cutaneous lesion"
+        )
+        assertEquals("نمای بالینی", bilingual.typeLabelFa)
+        assertEquals("ضایعه پوستی مشخص", bilingual.parsedCaption.first)
+        assertEquals("Characteristic cutaneous lesion", bilingual.parsedCaption.second)
+        assertTrue(bilingual.hasValidSourceUrl)
+        assertTrue(bilingual.isFreeLicense)
+        assertTrue(bilingual.hasMetadata)
+
+        val englishOnly = DiseaseImage(url = "/uploads/a.webp", caption = "Electron micrograph")
+        assertEquals("", englishOnly.parsedCaption.first)
+        assertEquals("Electron micrograph", englishOnly.parsedCaption.second)
     }
 
     // ── پیوندهای عمیق (منطق خالص) ────────────────────────────────────────────

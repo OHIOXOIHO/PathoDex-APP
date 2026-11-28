@@ -5,9 +5,9 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-// نسخه ۲: افزودن بخش‌های بالینی، مسیرهای انتقال، میزبان‌ها و سرده به پرونده.
+// نسخه ۳: افزودن رتبه‌های شاخه و راسته و توضیحات تاکسونومی ۶ سطحی.
 // fallbackToDestructiveMigration باعث می‌شود داده‌ی قدیمی پاک و از سرور بارگذاری شود.
-@Database(entities = [DiseaseEntity::class], version = 2, exportSchema = false)
+@Database(entities = [DiseaseEntity::class], version = 3, exportSchema = false)
 abstract class PathodexDatabase : RoomDatabase() {
     abstract fun diseaseDao(): DiseaseDao
 

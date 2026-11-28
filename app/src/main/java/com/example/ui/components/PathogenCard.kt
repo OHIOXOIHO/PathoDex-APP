@@ -76,8 +76,7 @@ import com.example.ui.theme.PdType
 import kotlinx.coroutines.launch
 
 /**
- * 2-Column Grid Card: Perfectly uniform in height (236dp) so both columns align symmetrically.
- * Completely free of noisy text overlays on the medical photos.
+ * کارت دوتایی هم‌اندازه در نمای شبکه‌ای فهرست پاتوژن‌ها.
  */
 @Composable
 fun PathogenGridCard(
@@ -368,8 +367,7 @@ fun PathogenGridCard(
 }
 
 /**
- * Full Detailed Pathogen Card (1-Column view or standalone).
- * Clean photos with NO noisy badge overlays.
+ * کارت تفضیلی پاتوژن در نمای تک‌ستونی.
  */
 @Composable
 fun PathogenCard(

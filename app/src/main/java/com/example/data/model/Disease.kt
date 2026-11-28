@@ -53,12 +53,22 @@ data class Disease(
     @Json(name = "agent_fa") val agent_fa: String,
     @Json(name = "agent_en") val agent_en: String? = null,
     @Json(name = "description_fa") val description_fa: String,
-    @Json(name = "family_fa") val family_fa: String? = null,
-    @Json(name = "family_en") val family_en: String? = null,
+    @Json(name = "phylum_fa") val phylum_fa: String? = null,
+    @Json(name = "phylum_en") val phylum_en: String? = null,
     @Json(name = "class_fa") val class_fa: String? = null,
     @Json(name = "class_en") val class_en: String? = null,
+    @Json(name = "order_fa") val order_fa: String? = null,
+    @Json(name = "order_en") val order_en: String? = null,
+    @Json(name = "family_fa") val family_fa: String? = null,
+    @Json(name = "family_en") val family_en: String? = null,
     @Json(name = "genus_fa") val genus_fa: String? = null,
     @Json(name = "genus_en") val genus_en: String? = null,
+    @Json(name = "phylum_desc") val phylum_desc: String? = null,
+    @Json(name = "class_desc") val class_desc: String? = null,
+    @Json(name = "order_desc") val order_desc: String? = null,
+    @Json(name = "family_desc") val family_desc: String? = null,
+    @Json(name = "genus_desc") val genus_desc: String? = null,
+    @Json(name = "species_desc") val species_desc: String? = null,
     @Json(name = "slug") val slug: String? = null,
     /** مسیر کامل و کانونیک این پرونده در سامانه‌ی وب، مثل /disease/1-عفونت-... */
     @Json(name = "url_path") val url_path: String? = null,
@@ -124,7 +134,6 @@ data class Disease(
     }
 
     private fun taxonomicScore(a: Disease, b: Disease): Pair<Int, String>? {
-        // هم‌گونه: نام علمی عامل یکی است (وقتی سرده هم یکی باشد رشته‌ی طولانی‌تر را می‌گیریم)
         val agentA = a.agent_en?.trim()?.lowercase()
         val agentB = b.agent_en?.trim()?.lowercase()
         if (!agentA.isNullOrBlank() && agentA == agentB) return 60 to "هم‌گونه"
@@ -137,9 +146,17 @@ data class Disease(
         val famB = b.family_en?.trim()?.lowercase() ?: b.family_fa?.trim()?.lowercase()
         if (!famA.isNullOrBlank() && famA == famB) return 40 to "هم‌خانواده"
 
+        val ordA = a.order_en?.trim()?.lowercase() ?: a.order_fa?.trim()?.lowercase()
+        val ordB = b.order_en?.trim()?.lowercase() ?: b.order_fa?.trim()?.lowercase()
+        if (!ordA.isNullOrBlank() && ordA == ordB) return 35 to "هم‌راسته"
+
         val clsA = cleanClass(a.class_fa ?: a.class_en)
         val clsB = cleanClass(b.class_fa ?: b.class_en)
         if (clsA.isNotEmpty() && clsA == clsB) return 30 to "هم‌رده"
+
+        val phyA = a.phylum_en?.trim()?.lowercase() ?: a.phylum_fa?.trim()?.lowercase()
+        val phyB = b.phylum_en?.trim()?.lowercase() ?: b.phylum_fa?.trim()?.lowercase()
+        if (!phyA.isNullOrBlank() && phyA == phyB) return 25 to "هم‌شاخه"
 
         if (a.category.isNotBlank() && a.category == b.category) return 20 to "هم‌دسته"
 
@@ -205,16 +222,49 @@ object SiteUrls {
 data class DiseaseImage(
     @Json(name = "id") val id: Int = 0,
     @Json(name = "type") val type: String = "general", // pathogen, symptom, general
-    @Json(name = "url") val url: String
+    @Json(name = "url") val url: String,
+    @Json(name = "source") val source: String? = null,
+    @Json(name = "attribution") val attribution: String? = null,
+    @Json(name = "caption") val caption: String? = null
 ) {
-    /**
-     * Resolves the full URL according to the critical backend rule:
-     * Relative paths starting with /uploads/ or / must be prefixed with https://pathodex.ir
-     */
+    /** نشانی کامل تصویر؛ مسیرهای نسبی به دامنه‌ی اصلی متصل می‌شوند. */
     val resolvedUrl: String
         get() = when {
             url.startsWith("http://") || url.startsWith("https://") -> url
             url.startsWith("/") -> "https://pathodex.ir$url"
             else -> "https://pathodex.ir/$url"
+        }
+
+    val typeLabelFa: String
+        get() = when (type) {
+            "pathogen" -> "شکل عامل بیماری‌زا"
+            "symptom" -> "نمای بالینی"
+            else -> "تصویر ضمیمه"
+        }
+
+    val hasValidSourceUrl: Boolean
+        get() = !source.isNullOrBlank() && (
+            source.startsWith("http://", ignoreCase = true) ||
+                source.startsWith("https://", ignoreCase = true)
+            )
+
+    val hasMetadata: Boolean
+        get() = !caption.isNullOrBlank() || !attribution.isNullOrBlank() || hasValidSourceUrl
+
+    val isFreeLicense: Boolean
+        get() = !attribution.isNullOrBlank() &&
+            Regex("cc\\s*by|public\\s*domain|cc0", RegexOption.IGNORE_CASE).containsMatchIn(attribution)
+
+    /** تفکیک زیرنویس دوزبانه (جداشده با |) به جفت (فارسی، انگلیسی). */
+    val parsedCaption: Pair<String, String>
+        get() {
+            val raw = caption?.trim().orEmpty()
+            if (raw.isEmpty()) return "" to ""
+            if (" | " in raw) {
+                val parts = raw.split(" | ")
+                return parts[0].trim() to parts.drop(1).joinToString(" | ").trim()
+            }
+            val asciiOnly = Regex("^[a-zA-Z0-9\\s.,'\":;()\\-–—/\\[\\]%]+$")
+            return if (asciiOnly.matches(raw)) "" to raw else raw to ""
         }
 }

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.Disease
+import com.example.data.model.DiseaseImage
 import com.example.data.model.SearchMatcher
 import com.example.data.model.TaxonomyRefs
 import com.example.data.model.User
@@ -45,6 +46,11 @@ enum class InteractionFilter {
     BOOKMARKS,
     LEARNED
 }
+
+data class LightboxState(
+    val images: List<DiseaseImage>,
+    val initialIndex: Int = 0
+)
 
 data class QuizQuestion(
     val title: String,
@@ -129,8 +135,8 @@ class PathodexViewModel(application: Application) : AndroidViewModel(application
     private val _selectedDossier = MutableStateFlow<Disease?>(null)
     val selectedDossier: StateFlow<Disease?> = _selectedDossier.asStateFlow()
 
-    private val _lightboxUrl = MutableStateFlow<String?>(null)
-    val lightboxUrl: StateFlow<String?> = _lightboxUrl.asStateFlow()
+    private val _lightboxState = MutableStateFlow<LightboxState?>(null)
+    val lightboxState: StateFlow<LightboxState?> = _lightboxState.asStateFlow()
 
     private val _authDialogVisible = MutableStateFlow(false)
     val authDialogVisible: StateFlow<Boolean> = _authDialogVisible.asStateFlow()
@@ -229,7 +235,8 @@ class PathodexViewModel(application: Application) : AndroidViewModel(application
         val transmissionText = d.transmission.joinToString(" ") { "${it.name_fa.orEmpty()} ${it.name_en.orEmpty()}" }
         return listOfNotNull(
             d.name_fa, d.name_en, d.agent_fa, d.agent_en,
-            d.family_fa, d.family_en, d.class_fa, d.class_en,
+            d.phylum_fa, d.phylum_en, d.class_fa, d.class_en,
+            d.order_fa, d.order_en, d.family_fa, d.family_en,
             d.genus_fa, d.genus_en, d.host_scope, d.description_fa,
             sectionText, hostText, transmissionText
         ).joinToString(" ").lowercase()
@@ -524,12 +531,14 @@ class PathodexViewModel(application: Application) : AndroidViewModel(application
         _selectedDossier.value = null
     }
 
-    fun openLightbox(url: String) {
-        _lightboxUrl.value = url
+    fun openLightbox(images: List<DiseaseImage>, initialIndex: Int = 0) {
+        if (images.isEmpty()) return
+        val safeIndex = initialIndex.coerceIn(0, images.lastIndex)
+        _lightboxState.value = LightboxState(images, safeIndex)
     }
 
     fun closeLightbox() {
-        _lightboxUrl.value = null
+        _lightboxState.value = null
     }
 
     fun showAuthDialog(show: Boolean) {
